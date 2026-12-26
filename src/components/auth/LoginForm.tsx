@@ -236,7 +236,7 @@ export function LoginForm({ initialMode, next }: { initialMode: Mode; next: stri
               )}
             </form>
 
-            {SHOW_DEMO_LOGINS && (
+            {/* {SHOW_DEMO_LOGINS && (
               <div className="mt-7 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
                 <p className="mb-3 text-xs font-bold uppercase tracking-widest text-slate-400">
                   Demo accounts · tap to fill in
@@ -260,7 +260,7 @@ export function LoginForm({ initialMode, next }: { initialMode: Mode; next: stri
                   ))}
                 </ul>
               </div>
-            )}
+            )} */}
           </>
         )}
       </section>
