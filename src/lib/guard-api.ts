@@ -1,5 +1,5 @@
 import { logGateEventAction, verifyPassAction } from "@/app/actions/gate";
-import type { ActionResult } from "./action-result";
+import { describeFieldErrors, type ActionResult } from "./action-result";
 import {
   enqueueEvent,
   flushOutbox,
@@ -13,6 +13,13 @@ import {
 import type { ClientGateEvent, GateEventResult, VerificationResult } from "./verification-types";
 
 export type VerifyInput = { qrToken: string } | { pin: string };
+
+/** Replace the generic "fix the highlighted fields" with the actual field and reason. */
+function explain<T>(res: ActionResult<T>): ActionResult<T> {
+  if (res.ok) return res;
+  const detail = describeFieldErrors(res.fieldErrors);
+  return detail ? { ...res, error: `Couldn't save — ${detail}` } : res;
+}
 
 const VERIFY_TIMEOUT_MS = 5000;
 const LOG_TIMEOUT_MS = 8000;
@@ -45,7 +52,7 @@ export async function verify(input: VerifyInput): Promise<ActionResult<Verificat
   if (isEffectivelyOnline()) {
     try {
       await settleOutbox();
-      return await withTimeout(verifyPassAction(input), VERIFY_TIMEOUT_MS);
+      return explain(await withTimeout(verifyPassAction(input), VERIFY_TIMEOUT_MS));
     } catch {
       markUnreachable();
     }
@@ -68,7 +75,7 @@ export async function logEvent(ev: ClientGateEvent): Promise<ActionResult<GateEv
   if (isEffectivelyOnline()) {
     try {
       await settleOutbox();
-      return await withTimeout(logGateEventAction({ offline: false, ...ev }), LOG_TIMEOUT_MS);
+      return explain(await withTimeout(logGateEventAction({ offline: false, ...ev }), LOG_TIMEOUT_MS));
     } catch {
       // The request may still have reached the server — that's fine, the same id is deduplicated on sync.
       markUnreachable();

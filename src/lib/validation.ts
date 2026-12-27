@@ -7,15 +7,16 @@ import {
 } from "./constants";
 import { normalizePlate } from "./plate";
 
-const blankToUndef = (v: string | undefined) => (v && v.length > 0 ? v : undefined);
+/** Forms send "" and API clients send null for "nothing" — treat all of them as absent. */
+const blankToUndef = (v: string | null | undefined) => (v && v.length > 0 ? v : undefined);
 
 const optionalText = (max: number) =>
-  z.string().trim().max(max).optional().transform(blankToUndef);
+  z.string().trim().max(max).nullish().transform(blankToUndef);
 
 const phone = z
   .string()
   .trim()
-  .optional()
+  .nullish()
   .transform(blankToUndef)
   .pipe(z.string().regex(/^\+?[0-9 ()-]{7,20}$/, "Enter a valid phone number").optional());
 
