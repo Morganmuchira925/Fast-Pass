@@ -76,6 +76,7 @@ Components: `src/components/guard/*` · Hooks: `useWakeLock`, `useMediaQuery`, `
 Network seam for Phase 5: `src/lib/guard-api.ts` (`verify`, `logEvent`)
 
 Camera access needs HTTPS (or localhost). On a phone during development use a tunnel (e.g. `cloudflared`/`ngrok`) or deploy.
+The QR scanner camera is off by default and switches itself off after every scan (with a scan lock so one code is processed at a time).
 Sign in as `peter.guard@gatehouse.test` / `Password123!`; the seed prints sample PINs.
 
 ---
@@ -83,7 +84,7 @@ Sign in as `peter.guard@gatehouse.test` / `Password123!`; the seed prints sample
 # Phase 5 — Offline-first sync engine + ANPR
 
 ```
-npm run selftest            # token/status/validation/ANPR checks
+npm run selftest            # token/status/validation/ANPR/photo-search checks
 npm run offline-selftest    # IndexedDB cache, offline verify, outbox, conflict handling (fake-indexeddb)
 npm run ocr:assets          # copies Tesseract worker/WASM/eng data into public/tesseract (also runs on install)
 ```
@@ -103,9 +104,15 @@ offline: IndexedDB (passes, units, vehicles, key) ◀── /api/sync/snapshot (
 - `public/sw.js` caches the `/guard` pages (open them once online), static assets and OCR files.
 
 ## ANPR (`/guard/anpr`)
-`src/lib/anpr.ts` (pure: candidates, Kenyan formats, OCR-confusable fixes, exact + 1-edit matching) ·
-`anpr-tesseract.ts` (self-hosted Tesseract) · `anpr-capture.ts` · `anpr-cache.ts` (matches against the device cache).
+`src/lib/anpr.ts` (pure: candidates, Kenyan formats including two-row rear plates, OCR-confusable fixes, exact + 1-edit matching, multi-view `searchPlate`) ·
+`anpr-tesseract.ts` (self-hosted Tesseract with per-call layout modes: `line`, `block`, `sparse`) ·
+`anpr-capture.ts` (wide/square crop guides via `squareGuideRect` for landscape and portrait, contrast stretch, overlapping photo tiles) ·
+`anpr-cache.ts` (matches against the device cache).
 Swap `TesseractOcr` for any `OcrEngine` (e.g. a cloud ALPR API) without touching the UI.
+
+- **Front vs. Back plate modes:** switch between the wide aiming box (`line`, one row) for front plates and the square aiming box (`block`, two rows) for rear plates. The camera is off by default and turns off after every capture.
+- **Photo uploads:** `searchPlate()` scans the whole photo first (`sparse`) and stops early if it finds a Kenyan-format plate; otherwise it reads overlapping tiles (`block`) and ranks repeated readings higher to filter out single OCR slips.
+- **Candidate selection:** when multiple candidates are returned, the UI prefers one that exact-matches a cached vehicle or pass and lists the remaining alternatives under "Other readings".
 
 ## Known limits
 - Package logging (creating a package record) needs a connection; gate events do not.
