@@ -1,11 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Ban, CheckCircle2, ImageUp, Keyboard, Loader2, LogIn, LogOut, SearchX } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Ban, CheckCircle2, ImageUp, Keyboard, Loader2, LogIn, LogOut, RectangleHorizontal, SearchX, Square } from "lucide-react";
 import { Toasts } from "@/components/ui/Toasts";
 import { useToasts } from "@/hooks/useToasts";
-import { readPlate, type OcrEngine, type PlateCandidate } from "@/lib/anpr";
+import { readPlate, searchPlate, type OcrEngine, type OcrLayout, type PlateCandidate, type PlateRead } from "@/lib/anpr";
 import { matchPlateFromCache, type EnrichedMatch } from "@/lib/anpr-cache";
-import { canvasFromFile } from "@/lib/anpr-capture";
+import { canvasesFromPhoto, type PlateShape } from "@/lib/anpr-capture";
 import { TesseractOcr } from "@/lib/anpr-tesseract";
 import type { GateAction } from "@/lib/constants";
 import { feedback } from "@/lib/feedback";
@@ -23,6 +23,7 @@ export function AnprConsole() {
   const { toasts, notify, dismiss } = useToasts();
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState<number | null>(null);
+  const [steps, setSteps] = useState<{ done: number; total: number } | null>(null);
   const [plate, setPlate] = useState("");
   const [candidates, setCandidates] = useState<PlateCandidate[]>([]);
   const [matches, setMatches] = useState<EnrichedMatch[] | null>(null);
@@ -30,6 +31,8 @@ export function AnprConsole() {
   const [cacheEmpty, setCacheEmpty] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  /** wide = front plate (one row), square = rear plate (two rows) */
+  const [shape, setShape] = useState<PlateShape>("wide");
 
   const engine = useRef<OcrEngine | null>(null);
   const intentIds = useRef(new Map<string, string>());
@@ -56,39 +59,79 @@ export function AnprConsole() {
     feedback(!best ? "RED" : best.match.exact ? "GREEN" : "AMBER");
   }, []);
 
-  const handleImage = useCallback(
-    async (image: HTMLCanvasElement) => {
-      setStatus("reading");
-      setProgress(null);
-      setOcrError(null);
-      setMatches(null);
-      try {
-        const read = await readPlate(getEngine(), image);
-        setCandidates(read.candidates);
-        const top = read.candidates[0];
-        if (!top) {
-          setStatus("idle");
-          notify("warn", "Couldn't read a plate. Try again closer, or type it in.");
-          return;
-        }
-        setPlate(top.plate);
-        await runMatch(top.plate);
-      } catch {
+  /** Shows the candidates and matches the best one — preferring a reading that exactly matches a known plate. */
+  const processRead = useCallback(
+    async (read: PlateRead) => {
+      setCandidates(read.candidates);
+      if (read.candidates.length === 0) {
         setStatus("idle");
-        setOcrError("The plate reader couldn't start on this device. Type the plate in below instead.");
+        notify("warn", "Couldn't read a plate. Try again closer, or type it in.");
+        return;
       }
+      let chosen = read.candidates[0]!;
+      for (const c of read.candidates) {
+        const { matches: m } = await matchPlateFromCache(c.plate);
+        if (m[0]?.match.exact) {
+          chosen = c;
+          break;
+        }
+      }
+      setPlate(chosen.plate);
+      await runMatch(chosen.plate);
     },
     [notify, runMatch],
   );
 
+  const fail = () => {
+    setStatus("idle");
+    setOcrError("The plate reader couldn't start on this device. Type the plate in below instead.");
+  };
+
+  /** Camera capture: front plate = one row ("line"), rear plate = two rows ("block"). */
+  const handleImage = useCallback(
+    async (image: HTMLCanvasElement, layout: OcrLayout) => {
+      setStatus("reading");
+      setProgress(null);
+      setSteps(null);
+      setOcrError(null);
+      setMatches(null);
+      try {
+        await processRead(await readPlate(getEngine(), image, layout));
+      } catch {
+        fail();
+      }
+    },
+    [processRead],
+  );
+
+  /** Uploaded photo: the plate can be anywhere, so search the whole picture and then tiles of it. */
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    setStatus("reading");
+    setProgress(null);
+    setOcrError(null);
+    setMatches(null);
     try {
-      await handleImage(await canvasFromFile(file));
-    } catch {
-      notify("error", "Couldn't open that photo.");
+      const { full, tiles } = await canvasesFromPhoto(file);
+      // Whole picture first (large, clear plates), then tiles. "block" reads one row or two, so it suits
+      // both wide front plates and square rear plates.
+      const plan = [
+        { image: full, layout: "sparse" as OcrLayout },
+        ...tiles.map((image) => ({ image, layout: "block" as OcrLayout })),
+      ];
+      setSteps({ done: 0, total: plan.length });
+      await processRead(await searchPlate(getEngine(), plan, (done, total) => setSteps({ done, total })));
+    } catch (err) {
+      if (err instanceof Error && /bitmap|image|decode/i.test(err.message)) {
+        setStatus("idle");
+        notify("error", "Couldn't open that photo.");
+      } else {
+        fail();
+      }
+    } finally {
+      setSteps(null);
     }
   }
 
@@ -140,7 +183,27 @@ export function AnprConsole() {
         <ArrowLeft size={20} /> BACK TO VERIFY
       </a>
 
-      <PlateCamera onCapture={(c) => void handleImage(c)} disabled={busy} />
+      {/* Front plates are wide (one row); rear plates are square (two rows) — each needs its own aiming box and reading mode. */}
+      <div role="group" aria-label="Which plate are you reading?" className="grid grid-cols-2 gap-2 rounded-2xl border-4 border-black p-1.5">
+        {([
+          { id: "wide", label: "FRONT PLATE", sub: "wide", Icon: RectangleHorizontal },
+          { id: "square", label: "BACK PLATE", sub: "square", Icon: Square },
+        ] as const).map(({ id, label, sub, Icon }) => (
+          <button
+            key={id}
+            onClick={() => setShape(id)}
+            aria-pressed={shape === id}
+            className={`flex h-16 flex-col items-center justify-center rounded-xl text-base font-black leading-tight ${
+              shape === id ? "bg-black text-white" : "bg-white text-black active:bg-slate-200"
+            }`}
+          >
+            <span className="flex items-center gap-2"><Icon size={20} /> {label}</span>
+            <span className="text-xs font-semibold opacity-80">{sub}</span>
+          </button>
+        ))}
+      </div>
+
+      <PlateCamera shape={shape} onCapture={(c) => void handleImage(c, shape === "square" ? "block" : "line")} disabled={busy} />
 
       <div className="grid grid-cols-2 gap-3">
         <button onClick={() => fileRef.current?.click()} disabled={busy} className="flex h-14 items-center justify-center gap-2 rounded-xl border-4 border-black font-black active:bg-black active:text-white disabled:opacity-40">
@@ -148,13 +211,14 @@ export function AnprConsole() {
         </button>
         <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFile} />
         <div className="flex h-14 items-center justify-center gap-2 rounded-xl bg-slate-200 px-2 text-center text-sm font-bold">
-          <Keyboard size={18} className="shrink-0" /> or type the plate below
+          <Keyboard size={18} className="shrink-0" /> photo of front or back, or type the plate
         </div>
       </div>
 
       {status === "reading" && (
         <p className="flex items-center justify-center gap-3 rounded-2xl bg-black p-4 text-xl font-black text-white" role="status">
-          <Loader2 className="animate-spin" /> Reading plate{progress !== null ? ` ${Math.round(progress * 100)}%` : "…"}
+          <Loader2 className="animate-spin" />{" "}
+          {steps ? `Searching photo ${steps.done}/${steps.total}…` : `Reading plate${progress !== null ? ` ${Math.round(progress * 100)}%` : "…"}`}
         </p>
       )}
       {ocrError && <p role="alert" className="rounded-2xl bg-amber-300 p-3 font-bold text-black">{ocrError}</p>}
@@ -181,16 +245,21 @@ export function AnprConsole() {
             MATCH
           </button>
         </div>
-        {candidates.length > 1 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-slate-600">Other readings:</span>
-            {candidates.slice(1).map((c) => (
-              <button key={c.plate} type="button" onClick={() => { setPlate(c.plate); void runMatch(c.plate); }} className="h-10 rounded-full border-2 border-black px-3 font-mono font-black">
-                {c.plate}
-              </button>
-            ))}
-          </div>
-        )}
+        {(() => {
+          const active = normalizePlate(plate);
+          const others = candidates.filter((c) => c.plate !== active);
+          if (others.length === 0) return null;
+          return (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-slate-600">Other readings:</span>
+              {others.map((c) => (
+                <button key={c.plate} type="button" onClick={() => { setPlate(c.plate); void runMatch(c.plate); }} className="h-10 rounded-full border-2 border-black px-3 font-mono font-black">
+                  {c.plate}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
       </form>
 
       {cacheEmpty && matches && (

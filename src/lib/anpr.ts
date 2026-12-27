@@ -18,15 +18,27 @@ export interface OcrReading {
   confidence: number;
 }
 
+/**
+ * How the text is laid out in the image:
+ *  - "line":   one row of text   — a front plate cropped by the wide aiming box
+ *  - "block":  a few rows        — a rear/square plate ("KDA" over "123A") cropped by the square box
+ *  - "sparse": text anywhere     — a whole photo with the plate somewhere in it (uploads)
+ */
+export type OcrLayout = "line" | "block" | "sparse";
+
+export interface OcrOptions {
+  layout?: OcrLayout;
+}
+
 export interface OcrEngine {
-  recognize(image: HTMLCanvasElement | Blob): Promise<OcrReading>;
+  recognize(image: HTMLCanvasElement | Blob, options?: OcrOptions): Promise<OcrReading>;
   dispose?(): Promise<void>;
 }
 
 /** Deterministic engine for tests and demos: returns queued readings in order. */
 export class ScriptedOcr implements OcrEngine {
   constructor(private readings: OcrReading[]) {}
-  async recognize(): Promise<OcrReading> {
+  async recognize(_image?: unknown, _options?: OcrOptions): Promise<OcrReading> {
     return this.readings.shift() ?? { text: "", confidence: 0 };
   }
 }
@@ -38,6 +50,8 @@ export type PlateFormat = "KE_MODERN" | "KE_LEGACY" | "OTHER";
 export interface PlateCandidate {
   plate: string;
   format: PlateFormat;
+  /** how many separate readings produced this exact plate (set by searchPlate) */
+  support?: number;
   /** 0–100, OCR confidence minus a penalty per character we had to "fix" */
   confidence: number;
   corrections: number;
@@ -108,8 +122,12 @@ export interface PlateRead {
   candidates: PlateCandidate[];
 }
 
-export async function readPlate(engine: OcrEngine, image: HTMLCanvasElement | Blob): Promise<PlateRead> {
-  const { text, confidence } = await engine.recognize(image);
+export async function readPlate(
+  engine: OcrEngine,
+  image: HTMLCanvasElement | Blob,
+  layout: OcrLayout = "line",
+): Promise<PlateRead> {
+  const { text, confidence } = await engine.recognize(image, { layout });
   return { raw: text, ocrConfidence: confidence, candidates: extractPlateCandidates(text, confidence) };
 }
 
@@ -182,4 +200,49 @@ export function matchPlate(
     }
   }
   return out.sort((a, b) => a.distance - b.distance);
+}
+
+/* --------------------- searching a photo (uploads) ---------------------- */
+
+export interface PlateSearchStep {
+  image: HTMLCanvasElement | Blob;
+  layout: OcrLayout;
+}
+
+/**
+ * Reads several views of one photo (the whole picture, then overlapping tiles) and merges the results.
+ * A plate that shows up in more than one view outranks a one-off reading, which filters out single OCR slips.
+ * Stops early only if the first (whole-photo) step already yields a properly formatted Kenyan plate.
+ */
+export async function searchPlate(
+  engine: OcrEngine,
+  steps: PlateSearchStep[],
+  onStep?: (done: number, total: number) => void,
+): Promise<PlateRead> {
+  const merged = new Map<string, PlateCandidate>();
+  let raw = "";
+  let best = 0;
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]!;
+    const r = await readPlate(engine, step.image, step.layout);
+    onStep?.(i + 1, steps.length);
+    raw = raw || r.raw;
+    best = Math.max(best, r.ocrConfidence);
+    for (const c of r.candidates) {
+      const prev = merged.get(c.plate);
+      merged.set(c.plate, prev ? { ...prev, support: (prev.support ?? 1) + 1, confidence: Math.max(prev.confidence, c.confidence) } : { ...c, support: 1 });
+    }
+    if (i === 0 && r.candidates.some((c) => c.format !== "OTHER")) break; // big, clear plate: no need to tile
+  }
+
+  const candidates = [...merged.values()]
+    .sort(
+      (a, b) =>
+        FORMAT_RANK[a.format] - FORMAT_RANK[b.format] ||
+        (b.support ?? 1) - (a.support ?? 1) ||
+        b.confidence - a.confidence,
+    )
+    .slice(0, 3);
+  return { raw, ocrConfidence: best, candidates };
 }

@@ -44,16 +44,22 @@ export function VerifyPanel({
   const [pending, setPending] = useState(false);
   const [packageOpen, setPackageOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  /** Camera is OFF by default and switched off again after every scan. */
+  const [cameraOn, setCameraOn] = useState(false);
 
   const wide = useMediaQuery("(min-width: 768px)");
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** One id per (pass, action) intent so a retry after a network blip can't double-log. */
   const intentIds = useRef(new Map<string, string>());
+  /** Blocks a second detection while one scan is still being processed. */
+  const scanLock = useRef(false);
 
   useEffect(() => () => clearTimeout(resetTimer.current), []);
 
   const toIdle = useCallback(() => {
     clearTimeout(resetTimer.current);
+    scanLock.current = false;
+    setCameraOn(false);
     intentIds.current.clear();
     setPlate("");
     setView({ kind: "idle" });
@@ -62,12 +68,14 @@ export function VerifyPanel({
   const runVerify = useCallback(
     async (input: VerifyInput, via: Via) => {
       clearTimeout(resetTimer.current);
+      setCameraOn(false);
       setView({ kind: "checking" });
       intentIds.current.clear();
       const res = await verify(input);
       if (!res.ok) {
         feedback("RED");
         notify("error", res.error);
+        scanLock.current = false;
         setView({ kind: "idle" });
         return;
       }
@@ -78,7 +86,14 @@ export function VerifyPanel({
     [notify],
   );
 
-  const onQr = useCallback((text: string) => void runVerify({ qrToken: text }, "QR_SCAN"), [runVerify]);
+  const onQr = useCallback(
+    (text: string) => {
+      if (scanLock.current) return; // one scan at a time
+      scanLock.current = true;
+      void runVerify({ qrToken: text }, "QR_SCAN");
+    },
+    [runVerify],
+  );
   const onPin = useCallback((pin: string) => void runVerify({ pin }, "PIN_ENTRY"), [runVerify]);
 
   async function submitAction(action: GateAction) {
@@ -133,7 +148,7 @@ export function VerifyPanel({
     resetTimer.current = setTimeout(toIdle, 1400);
   }
 
-  const scanning = view.kind === "idle" && (mode === "qr" || wide);
+  const scanning = cameraOn && view.kind === "idle";
   const checking = view.kind === "checking";
 
   /* ------------------------------ result / done ----------------------------- */
@@ -186,7 +201,10 @@ export function VerifyPanel({
   /* --------------------------------- idle ---------------------------------- */
   const modeBtn = (m: "qr" | "pin", label: string, Icon: typeof QrCode) => (
     <button
-      onClick={() => setMode(m)}
+      onClick={() => {
+        setMode(m);
+        if (m === "pin") setCameraOn(false);
+      }}
       aria-pressed={mode === m}
       className={`flex h-16 flex-1 items-center justify-center gap-2 rounded-2xl border-4 border-black text-xl font-black ${
         mode === m ? "bg-black text-white" : "bg-white text-black"
@@ -205,7 +223,7 @@ export function VerifyPanel({
 
       <div className="grid gap-5 md:grid-cols-2">
         <div className={mode === "qr" || wide ? "block" : "hidden"}>
-          <QrScanner active={scanning} onDetect={onQr} />
+          <QrScanner active={scanning} onDetect={onQr} onStart={() => setCameraOn(true)} onStop={() => setCameraOn(false)} />
         </div>
         <div className={`relative ${mode === "pin" || wide ? "block" : "hidden"}`}>
           <PinPad onSubmit={onPin} disabled={checking} />

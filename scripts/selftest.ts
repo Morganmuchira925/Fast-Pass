@@ -3,8 +3,9 @@ import { signPassToken, verifyPassToken } from "../src/lib/pass-crypto";
 import { evaluatePass } from "../src/lib/pass-status";
 import { generatePin } from "../src/lib/pin";
 import { normalizePlate } from "../src/lib/plate";
-import { editDistance, extractPlateCandidates, matchPlate, readPlate, ScriptedOcr } from "../src/lib/anpr";
-import { createPassSchema, gateEventSchema, verifyPassSchema } from "../src/lib/validation";
+import { editDistance, extractPlateCandidates, matchPlate, readPlate, ScriptedOcr, searchPlate } from "../src/lib/anpr";
+import { squareGuideRect } from "../src/lib/anpr-capture";
+import { createPassSchema, gateEventSchema, logPackageSchema, verifyPassSchema } from "../src/lib/validation";
 
 let failed = 0;
 const t = (name: string, ok: boolean) => { console.log(`${ok ? "PASS" : "FAIL"}  ${name}`); if (!ok) failed++; };
@@ -62,6 +63,23 @@ const sec = (ms: number) => Math.floor(ms / 1000);
   t("ANPR: modern beats legacy", extractPlateCandidates("KDA123A", 90)[0]?.format === "KE_MODERN");
   t("ANPR: non-Kenyan kept as OTHER", extractPlateCandidates("ZZ9876", 80)[0]?.format === "OTHER");
   t("ANPR: garbage → none", extractPlateCandidates("!!", 80).length === 0);
+  t("ANPR: two-row rear plate (KDA / 123A)", top("KDA\n123A") === "KDA123A" && top("KDA \n 123 A\n") === "KDA123A");
+  t("ANPR: two-row plate with OCR slips", top("KDA\nI23A") === "KDA123A");
+  // photo search: whole photo finds nothing useful, tiles disagree on one character → the majority reading wins
+  const photo = await searchPlate(
+    new ScriptedOcr([
+      { text: "TOYOTA", confidence: 80 },
+      { text: "KDA\n123F", confidence: 70 },
+      { text: "", confidence: 0 },
+      { text: "KDA\n123A", confidence: 65 },
+      { text: "KDA\n123A", confidence: 66 },
+    ]),
+    Array.from({ length: 5 }, () => ({ image: null as never, layout: "block" as const })),
+  );
+  t("searchPlate: majority reading beats a one-off OCR slip", photo.candidates[0]?.plate === "KDA123A" && photo.candidates[0]?.support === 2 && photo.candidates.some((c) => c.plate === "KDA123F"));
+  const early = new ScriptedOcr([{ text: "KDA 123A", confidence: 90 }, { text: "SHOULD NOT BE READ", confidence: 90 }]);
+  const earlyRead = await searchPlate(early, Array.from({ length: 3 }, () => ({ image: null as never, layout: "sparse" as const })));
+  t("searchPlate: stops after a clear whole-photo read", earlyRead.candidates[0]?.plate === "KDA123A");
   t("editDistance", editDistance("KDA123A", "KDA128A") === 1 && editDistance("a", "a") === 0);
 
   const refData = {
@@ -80,10 +98,22 @@ const sec = (ms: number) => Math.floor(ms / 1000);
   t("match: two edits → no match", matchPlate("KDA188A", refData, now).length === 0);
   t("match: revoked pass → RED evaluation", (matchPlate("KBX999Z", refData, now)[0] as { evaluation: { state: string } }).evaluation.state === "RED");
   t("match: short plates never fuzzy", matchPlate("KD12", refData, now).length === 0);
-  const read = await readPlate(new ScriptedOcr([{ text: "k d a 1 2 3 a\n", confidence: 71 }]), null as never);
+  const read = await readPlate(new ScriptedOcr([{ text: "k d a 1 2 3 a\n", confidence: 71 }]), null as never, "block");
+  const readUp = await readPlate(new ScriptedOcr([{ text: "WELCOME\nKCZ\n456B\nTOYOTA", confidence: 60 }]), null as never, "sparse");
+  t("readPlate sparse upload finds a two-row plate among other text", readUp.candidates[0]?.plate === "KCZ456B");
   t("readPlate via ScriptedOcr", read.candidates[0]?.plate === "KDA123A" && read.ocrConfidence === 71);
+  const sqLand = squareGuideRect(1280, 720);
+  const sqPort = squareGuideRect(720, 1280);
+  t("squareGuideRect stays inside frame in landscape and portrait", sqLand.size === 504 && sqLand.x >= 0 && sqLand.y >= 0 && sqLand.x + sqLand.size <= 1280 && sqLand.y + sqLand.size <= 720 && sqPort.size === 504 && sqPort.x >= 0 && sqPort.y >= 0 && sqPort.x + sqPort.size <= 720 && sqPort.y + sqPort.size <= 1280);
   t("gate event: ANPR without pass but with plate ok", gateEventSchema.safeParse({ id, unitId: crypto.randomUUID(), action: "ENTRY", verificationMethod: "ANPR", capturedPlate: "KDA123A", timestamp: new Date().toISOString() }).success);
   t("gate event: ANPR without plate rejected", !gateEventSchema.safeParse({ id, unitId: crypto.randomUUID(), action: "ENTRY", verificationMethod: "ANPR", timestamp: new Date().toISOString() }).success);
+
+  // ---- regression: clients send null (not undefined) for "no note / no plate" ----
+  const evBase = { id: crypto.randomUUID(), passId: crypto.randomUUID(), unitId: crypto.randomUUID(), action: "ENTRY", verificationMethod: "QR_SCAN", timestamp: new Date().toISOString(), offline: false };
+  const nullish = gateEventSchema.safeParse({ ...evBase, notes: null, capturedPlate: null });
+  t("gate event accepts notes:null and capturedPlate:null", nullish.success && nullish.data.notes === undefined && nullish.data.capturedPlate === undefined);
+  t("gate event still trims/keeps real notes", (() => { const r = gateEventSchema.safeParse({ ...evBase, notes: "  hello ", capturedPlate: "kda 123a" }); return r.success && r.data.notes === "hello" && r.data.capturedPlate === "KDA123A"; })());
+  t("package schema accepts trackingRef:null", logPackageSchema.safeParse({ unitId: crypto.randomUUID(), courierName: "DHL", trackingRef: null }).success);
 
   console.log(failed ? `\n${failed} FAILED` : "\nAll checks passed");
   process.exit(failed ? 1 : 0);

@@ -14,9 +14,9 @@ import type { PackageRow, Pass } from "@/db";
 import type { LiveMessage, UnitInfo, UnitLogView } from "@/lib/view-types";
 
 const STATUS_UI: Record<LiveStatus, { text: string; cls: string; Icon: typeof Radio }> = {
-  live: { text: "Live", cls: "bg-emerald-500/20 text-emerald-200", Icon: Radio },
-  polling: { text: "Auto-refresh", cls: "bg-amber-500/20 text-amber-200", Icon: Radio },
-  connecting: { text: "Connecting…", cls: "bg-white/10 text-slate-300", Icon: WifiOff },
+  live: { text: "Live", cls: "bg-emerald-100 text-emerald-800", Icon: Radio },
+  polling: { text: "Auto-refresh", cls: "bg-amber-100 text-amber-900", Icon: Radio },
+  connecting: { text: "Connecting…", cls: "bg-slate-200 text-slate-700", Icon: WifiOff },
 };
 
 export function ResidentDashboard({
@@ -104,7 +104,8 @@ export function ResidentDashboard({
     <>
       <Toasts toasts={toasts} dismiss={dismiss} />
 
-      <div className="flex items-center justify-between">
+      {/* Status strip: sits on the light page background, so it uses dark-on-light colours. */}
+      <div className="flex items-center justify-between rounded-2xl bg-white p-2 shadow-sm ring-1 ring-slate-200">
         <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold ${cls}`} role="status">
           <Icon size={14} className={status === "live" ? "animate-pulse" : ""} /> {text}
         </span>
@@ -112,7 +113,7 @@ export function ResidentDashboard({
           <button
             onClick={enableAlerts}
             disabled={notifPerm !== "default"}
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-white/10 px-3 text-sm font-semibold text-white disabled:opacity-60"
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-slate-900 px-4 text-sm font-semibold text-white active:bg-slate-700 disabled:bg-slate-100 disabled:text-slate-600 disabled:ring-1 disabled:ring-slate-200"
           >
             {notifPerm === "granted" ? <><Bell size={16} /> Alerts on</> : notifPerm === "denied" ? <><BellOff size={16} /> Alerts blocked</> : <><Bell size={16} /> Enable alerts</>}
           </button>

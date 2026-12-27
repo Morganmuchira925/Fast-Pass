@@ -13,8 +13,8 @@ export default async function ResidentLayout({ children }: { children: React.Rea
   if (!unit) redirect("/login");
 
   return (
-    <div className="min-h-dvh bg-slate-50">
-      <header className="bg-slate-900 px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-white">
+    <div className="min-h-dvh bg-gradient-to-b from-slate-200 via-slate-100 to-slate-50">
+      <header className="rounded-b-3xl bg-slate-900 px-4 pb-5 shadow-md pt-[max(1rem,env(safe-area-inset-top))] text-white">
         <div className="mx-auto max-w-2xl">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -28,7 +28,6 @@ export default async function ResidentLayout({ children }: { children: React.Rea
             </div>
             <LogoutButton />
           </div>
-          
         </div>
       </header>
       <main className="mx-auto max-w-2xl px-4 pb-32 pt-4">{children}</main>

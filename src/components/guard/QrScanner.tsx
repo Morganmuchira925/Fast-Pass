@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
-import { CameraOff, Flashlight, FlashlightOff } from "lucide-react";
+import { Camera, CameraOff, EyeOff, Flashlight, FlashlightOff } from "lucide-react";
 
 interface BarcodeDetectorLike {
   detect(source: CanvasImageSource): Promise<Array<{ rawValue: string }>>;
@@ -26,8 +26,21 @@ function describeError(e: unknown): string {
 /**
  * Camera QR scanner. Uses the native BarcodeDetector when present (fast, battery-friendly),
  * otherwise falls back to jsQR on downscaled frames (iOS Safari, Firefox).
+ *
+ * The camera is OFF unless the parent says `active`. The guard starts it when the visitor is ready and the
+ * parent switches it off again after every scan, so nothing can be scanned (or logged) by accident.
  */
-export function QrScanner({ active, onDetect }: { active: boolean; onDetect: (text: string) => void }) {
+export function QrScanner({
+  active,
+  onDetect,
+  onStart,
+  onStop,
+}: {
+  active: boolean;
+  onDetect: (text: string) => void;
+  onStart: () => void;
+  onStop: () => void;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
   const onDetectRef = useRef(onDetect);
@@ -131,40 +144,66 @@ export function QrScanner({ active, onDetect }: { active: boolean; onDetect: (te
     }
   }
 
-  return (
-    <div className="relative aspect-square w-full overflow-hidden rounded-3xl border-4 border-black bg-black">
-      {error ? (
-        <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-white">
-          <CameraOff size={48} />
-          <p className="text-lg font-semibold">{error}</p>
+  if (!active) {
+    return (
+      <div className="flex aspect-square w-full flex-col items-center justify-center gap-4 rounded-3xl border-4 border-dashed border-black bg-slate-100 p-6 text-center">
+        <CameraOff size={56} />
+        <div>
+          <p className="text-2xl font-black">Camera is off</p>
+          <p className="mt-1 text-base font-semibold text-slate-700">Start it when the visitor is ready to scan.</p>
         </div>
-      ) : (
-        <>
-          <video ref={videoRef} playsInline muted className="size-full object-cover" />
-          {/* aiming frame */}
-          <div className="pointer-events-none absolute inset-[12%] rounded-3xl border-4 border-dashed border-white/80" />
-          {!ready && (
-            <p className="absolute inset-0 flex items-center justify-center bg-black text-lg font-semibold text-white">
-              Starting camera…
-            </p>
-          )}
-          {ready && (
-            <p className="absolute inset-x-0 bottom-3 text-center text-base font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-              Point at the visitor&apos;s QR code
-            </p>
-          )}
-          {torchSupported && (
-            <button
-              onClick={toggleTorch}
-              aria-label={torchOn ? "Turn flashlight off" : "Turn flashlight on"}
-              aria-pressed={torchOn}
-              className="absolute right-3 top-3 flex size-14 items-center justify-center rounded-full bg-white text-black active:bg-slate-300"
-            >
-              {torchOn ? <FlashlightOff size={26} /> : <Flashlight size={26} />}
-            </button>
-          )}
-        </>
-      )}
+        <button
+          onClick={onStart}
+          className="flex h-20 w-full max-w-xs items-center justify-center gap-3 rounded-2xl bg-black text-2xl font-black text-white active:bg-slate-700"
+        >
+          <Camera size={30} /> START CAMERA
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="relative aspect-square w-full overflow-hidden rounded-3xl border-4 border-black bg-black">
+        {error ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-white">
+            <CameraOff size={48} />
+            <p className="text-lg font-semibold">{error}</p>
+          </div>
+        ) : (
+          <>
+            <video ref={videoRef} playsInline muted className="size-full object-cover" />
+            {/* aiming frame */}
+            <div className="pointer-events-none absolute inset-[12%] rounded-3xl border-4 border-dashed border-white/80" />
+            {!ready && (
+              <p className="absolute inset-0 flex items-center justify-center bg-black text-lg font-semibold text-white">
+                Starting camera…
+              </p>
+            )}
+            {ready && (
+              <p className="absolute inset-x-0 bottom-3 text-center text-base font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                Point at the visitor&apos;s QR code
+              </p>
+            )}
+            {torchSupported && (
+              <button
+                onClick={toggleTorch}
+                aria-label={torchOn ? "Turn flashlight off" : "Turn flashlight on"}
+                aria-pressed={torchOn}
+                className="absolute right-3 top-3 flex size-14 items-center justify-center rounded-full bg-white text-black active:bg-slate-300"
+              >
+                {torchOn ? <FlashlightOff size={26} /> : <Flashlight size={26} />}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <button
+        onClick={onStop}
+        className="flex h-16 items-center justify-center gap-3 rounded-2xl border-4 border-black bg-white text-xl font-black active:bg-black active:text-white"
+      >
+        <EyeOff size={26} /> HIDE CAMERA
+      </button>
     </div>
   );
 }
