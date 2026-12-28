@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Estate Gatehouse",
+  title: "Fast Pass",
   description: "Digital visitor passes, guard verification and package tracking for gated estates.",
 };
 

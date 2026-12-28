@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Estate Gatehouse",
-    short_name: "Gatehouse",
+    name: "Fast Pass",
+    short_name: "Fast Pass",
     description: "Visitor verification, package logging and gate activity for estate security.",
     start_url: "/guard",
     scope: "/",
