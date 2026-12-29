@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { ArrowRight, Loader2, LogOut } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, LogOut } from "lucide-react";
 import { useSafeSignOut } from "@/hooks/useSafeSignOut";
 import type { UserRole } from "@/lib/constants";
 import { initials, ROLE_LABEL } from "@/lib/format";
@@ -36,6 +36,13 @@ export function SignedInCard({ name, role, home }: { name: string; role: UserRol
         {busy ? <Loader2 size={18} className="animate-spin" /> : <LogOut size={18} />}
         {needsConfirm ? `${pending} unsynced entries — tap again to discard & switch` : "Not you? Sign in as someone else"}
       </button>
+
+      <Link
+        href="/"
+        className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-slate-400 transition hover:bg-white/5 hover:text-white"
+      >
+        <ArrowLeft size={16} /> Back to home
+      </Link>
     </div>
   );
 }
