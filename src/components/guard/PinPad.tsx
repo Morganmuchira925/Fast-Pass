@@ -55,7 +55,7 @@ export function PinPad({ onSubmit, disabled }: { onSubmit: (pin: string) => void
             {d}
           </button>
         ))}
-        <button onClick={() => setDigits("")} disabled={disabled} className={`${key} text-2xl`} aria-label="Clear">
+        <button onClick={() => setDigits("")} disabled={disabled} className={`${key} text-1xl`} aria-label="Clear">
           CLEAR
         </button>
         <button onClick={() => press("0")} disabled={disabled} className={key}>
