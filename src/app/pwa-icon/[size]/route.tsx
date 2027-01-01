@@ -5,7 +5,7 @@ import { ImageResponse } from "next/og";
 export const runtime = "nodejs";
 
 const SIZES = new Set([180, 192, 512]);
-const ICON_PATH = path.join(process.cwd(), "public", "fastpass_app_icon.jpeg");
+const ICON_PATH = path.join(process.cwd(), "public", "fastpass_app_icon.png");
 
 let cachedDataUri: Promise<string> | null = null;
 
@@ -20,7 +20,7 @@ function getIconDataUri(): Promise<string> {
   return cachedDataUri;
 }
 
-/** Generates the PWA icon from /public/fastpass_app_icon.jpeg. `?maskable=1` keeps full safe-zone padding. */
+/** Generates the PWA icon from /public/fastpass_app_icon.png. `?maskable=1` keeps full safe-zone padding. */
 export async function GET(req: Request, ctx: { params: Promise<{ size: string }> }) {
   const { size: raw } = await ctx.params;
   const n = SIZES.has(Number(raw)) ? Number(raw) : 192;
@@ -39,7 +39,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ size: string }>
           alignItems: "center",
           justifyContent: "center",
           overflow: "hidden",
-          background: "#f3f9f7",
+          background: "#ffffff",
           borderRadius: maskable || apple ? 0 : Math.round(n * 0.22),
         }}
       >

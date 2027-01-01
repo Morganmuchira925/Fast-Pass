@@ -4,7 +4,7 @@
  * - everything else (API, server actions, RSC payloads, login): untouched
  * The *data* the console needs offline lives in IndexedDB (src/lib/offline-sync.ts), not here.
  */
-const V = "gh-v2";
+const V = "gh-v3";
 const STATIC = `${V}-static`;
 const PAGES = `${V}-pages`;
 const OFFLINE_URL = "/offline.html";
@@ -69,8 +69,8 @@ self.addEventListener("fetch", (event) => {
     p.startsWith("/_next/static/") ||
     p.startsWith("/pwa-icon/") ||
     p.startsWith("/tesseract/") ||
-    p === "/fastpass_app_icon.jpeg" ||
-    p === "/fastpass_primary_logo.jpeg"
+    p === "/fastpass_app_icon.png" ||
+    p === "/fastpass_primary_logo.png"
   ) {
     event.respondWith(cacheFirst(req));
     return;

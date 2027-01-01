@@ -29,7 +29,7 @@ export default async function GuardLayout({ children }: { children: React.ReactN
       <header className="bg-black px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
         <div className="mx-auto flex max-w-3xl items-center justify-between">
           <div className="flex items-center gap-3">
-            <AppIcon className="size-10 rounded-xl shadow-sm" alt="Fast Pass" />
+            <AppIcon className="size-10 rounded-xl bg-white shadow-sm" alt="Fast Pass" />
             <div>
               <p className="text-lg font-black leading-tight">Gatehouse</p>
               <p className="text-sm text-slate-300">{session.name}{session.role === "ADMIN" ? " · Admin" : ""}</p>
