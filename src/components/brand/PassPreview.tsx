@@ -1,4 +1,5 @@
-import { Clock, ShieldCheck } from "lucide-react";
+import { Clock } from "lucide-react";
+import { AppIcon } from "@/components/brand/Logo";
 
 const N = 25;
 
@@ -27,7 +28,7 @@ export function PassPreview() {
     <div aria-hidden="true" className="animate-float-card w-72 rounded-3xl bg-white p-5 text-slate-900 shadow-2xl shadow-emerald-500/20 ring-1 ring-white/20">
       <div className="mb-3 flex items-center justify-between">
         <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-slate-500">
-          <ShieldCheck size={14} className="text-emerald-600" /> Gate pass
+          <AppIcon className="size-4 rounded" /> Gate pass
         </span>
         <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">Sample</span>
       </div>

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { ShieldCheck } from "lucide-react";
+import { AppIcon } from "@/components/brand/Logo";
 import { db, passes, units } from "@/db";
 import { PassQr } from "@/components/PassQr";
 import { LocalTime } from "@/components/ui/LocalTime";
@@ -43,7 +43,7 @@ export default async function VisitorPassPage({ params }: { params: Promise<{ to
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
       <header className="flex items-center gap-3">
-        <div className="flex size-12 items-center justify-center rounded-xl bg-slate-900 text-white"><ShieldCheck /></div>
+        <AppIcon className="size-12 rounded-xl ring-1 ring-slate-200" alt="Fast Pass" />
         <div>
           <p className="text-sm font-semibold uppercase tracking-widest text-slate-500">Estate gate pass</p>
           <p className="text-xl font-bold">{pass.visitorName}</p>

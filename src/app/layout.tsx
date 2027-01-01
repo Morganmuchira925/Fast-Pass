@@ -4,6 +4,14 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Fast Pass",
   description: "Digital visitor passes, guard verification and package tracking for gated estates.",
+  icons: {
+    icon: [
+      { url: "/pwa-icon/192", sizes: "192x192", type: "image/png" },
+      { url: "/pwa-icon/512", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/pwa-icon/192",
+    apple: "/pwa-icon/180",
+  },
 };
 
 export const viewport: Viewport = {

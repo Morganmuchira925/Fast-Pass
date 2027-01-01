@@ -1,15 +1,33 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { ImageResponse } from "next/og";
 
 export const runtime = "nodejs";
 
 const SIZES = new Set([180, 192, 512]);
+const ICON_PATH = path.join(process.cwd(), "public", "fastpass_app_icon.jpeg");
 
-/** Generates the PWA icon on demand: white shield + check on black. `?maskable=1` adds safe-zone padding. */
+let cachedDataUri: Promise<string> | null = null;
+
+function getIconDataUri(): Promise<string> {
+  if (!cachedDataUri) {
+    cachedDataUri = readFile(ICON_PATH).then((buf) => {
+      const isPng = buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+      const mime = isPng ? "image/png" : "image/jpeg";
+      return `data:${mime};base64,${buf.toString("base64")}`;
+    });
+  }
+  return cachedDataUri;
+}
+
+/** Generates the PWA icon from /public/fastpass_app_icon.jpeg. `?maskable=1` keeps full safe-zone padding. */
 export async function GET(req: Request, ctx: { params: Promise<{ size: string }> }) {
   const { size: raw } = await ctx.params;
   const n = SIZES.has(Number(raw)) ? Number(raw) : 192;
   const maskable = new URL(req.url).searchParams.has("maskable");
-  const glyph = Math.round(n * (maskable ? 0.5 : 0.66));
+  const apple = n === 180;
+  const iconSize = maskable ? n : Math.round(n * (apple ? 1.12 : 1.24));
+  const src = await getIconDataUri();
 
   return new ImageResponse(
     (
@@ -20,14 +38,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ size: string }>
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#000000",
-          borderRadius: maskable ? 0 : Math.round(n * 0.22),
+          overflow: "hidden",
+          background: "#f3f9f7",
+          borderRadius: maskable || apple ? 0 : Math.round(n * 0.22),
         }}
       >
-        <svg width={glyph} height={glyph} viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-          <path d="m9 12 2 2 4-4" stroke="#22c55e" />
-        </svg>
+        <img src={src} alt="Fast Pass" width={iconSize} height={iconSize} style={{ objectFit: "cover" }} />
       </div>
     ),
     { width: n, height: n },
